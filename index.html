@@ -44,16 +44,16 @@ button:disabled{opacity:.6;cursor:wait}
   const norm = s => String(s ?? '').toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim();
   const labels = {
     article:'Артикул', base:'Основная карточка', what:'Что за вещь', sizes:'Размеры', brand:'Бренд', color:'Цвет', season:'Сезон',
-    price:'Цена', old:'Цена до скидки', merge:'Склейка', link:'Папка фото', depth:'Длина упаковки, мм', width:'Ширина упаковки, мм',
+    price:'Цена', old:'Цена до скидки', merge:'Склейка', link:'Папка с фото и видео', depth:'Длина упаковки, мм', width:'Ширина упаковки, мм',
     height:'Высота упаковки, мм', weight:'Вес в упаковке, г', material:'Состав верха', lining:'Подкладка', filling:'Утеплитель',
     modelHeight:'Рост модели', modelSize:'Размер на модели', notes:'Описание', tnved:'ТН ВЭД', marking:'Маркировка'
   };
   const aliases = {
-    article:['артикул продавца','новый артикул без размера','новый артикул','артикул','offer id','article','код модели'],
+    article:['артикул товара','артикул модели','артикул продавца','новый артикул без размера','новый артикул','артикул','offer id','article','код модели'],
     base:['основание','основа','похожая карточка','основная карточка','базовый артикул','base'],what:['что за вещь','название товара','наименование товара','вид изделия','товар','модель товара','what'],
     sizes:['размерный ряд','российский размер','размеры','размер','sizes'], brand:['торговая марка','бренд','brand'],color:['цвет товара','цвет','color'],
     season:['сезонность','сезон','season'], price:['цена продажи','цена руб','розничная цена','цена','price'], old:['цена до скидки','старая цена','old price'],
-    merge:['склейка','группа склейки'],link:['папка фото','ссылка на папку с фото','фото','ссылка на фото','google drive'],
+    merge:['склейка','группа склейки'],link:['папка с фото и видео','фото и видео','ссылка на папку','папка с медиа','папка фото','ссылка на папку с фото','фото','ссылка на фото','google drive'],
     depth:['длина упаковки','глубина упаковки','длина'],width:['ширина упаковки','ширина'],height:['высота упаковки','высота'],weight:['вес в упаковке','вес с упаковкой','вес брутто','масса','вес'],
     material:['состав верха','состав ткани верха','материал верха','состав','материал'],lining:['состав подкладки','подкладка','подклад'],filling:['наполнитель','утеплитель'],
     modelHeight:['рост модели'],modelSize:['размер модели','размер на модели'],notes:['особенности','комментарий','описание','примечание'],
@@ -67,6 +67,7 @@ button:disabled{opacity:.6;cursor:wait}
   function clean(key,value,header='') {
     let v=String(value??'').trim();
     if(['depth','width','height','weight'].includes(key)){
+      v=v.replace(/килограмм(?:а|ов)?$/iu,'кг').replace(/грамм(?:а|ов)?$/iu,'г').replace(/сантиметр(?:а|ов)?$/iu,'см').replace(/миллиметр(?:а|ов)?$/iu,'мм');
       const m=v.match(/^(\d+(?:[.,]\d+)?)\s*(мм|см|м|г|кг)?$/i);
       if(!m)return v;
       const unit=norm(m[2]||String(header).match(/(?:^|[^а-я])(мм|см|м|кг|г)(?:[^а-я]|$)/i)?.[1]||'');
@@ -151,9 +152,11 @@ button:disabled{opacity:.6;cursor:wait}
   const sources=el('small'),groups=el('div','',{className:'batch'}),review=el('div'),facts=el('div'),summary=el('p','');summary.setAttribute('aria-live','polite');
   bar.append(mic,upload,parse,input);panel.append(title,note,bar,status,sources,groups,review,facts,summary,el('small','НДС помощник подставит из карточек магазина.'));
   const values={},sets=new Map(),files=new Set();let recording=null,selected='',needsReview=false,rawApplied='',written='';
-  function labeled(key,control){const label=el('label',labels[key]);control.id='intake-'+key;label.htmlFor=control.id;facts.append(label,control);values[key]=control;}
+  function labeled(key,control,parent=facts){const label=el('label',labels[key]);control.id='intake-'+key;label.htmlFor=control.id;parent.append(label,control);values[key]=control;}
   function select(key,names){const x=el('select');['',...names].forEach(n=>x.add(new Option(n||'Выберите…',n)));labeled(key,x);}
   select('brand',['artModa','OWNCULT']);select('season',['Зима','Демисезон','Лето','Мульти','Весна','Осень']);labeled('color',el('input','',{placeholder:'Например, графит'}));
+  const details=el('details');details.append(el('summary','Сведения с бирки и из документов'));facts.append(details);
+  for(const key of ['material','lining','filling','modelHeight','modelSize','tnved','marking'])labeled(key,el('input'),details);
   const mode=()=>form.querySelector('#kind [aria-pressed=true]')?.dataset.k||'new';
   function target(key){
     if(key==='color'&&mode()==='color')return byId('color');
@@ -195,6 +198,7 @@ button:disabled{opacity:.6;cursor:wait}
   function automatic(){if(sets.size===1&&selected&&(!currentArticle()||currentArticle()===selected)&&choices.every(([,read])=>read()))review.querySelector('button')?.click();}
   function write(key,v){
     v=fold(key,v);
+    if(mode()!=='new'&&['material','lining','filling','modelHeight','modelSize','tnved','marking'].includes(key)){extra.set(key,v);return;}
     if(key==='old'&&/без скидки/iu.test(v)){byId('old').value='';extra.set('old','без скидки');return;}
     if(key==='sizes'){
       const sizes=sizeList(v),boxes=Array.from(form.querySelectorAll('input[type=checkbox]')).filter(x=>x.closest('label')&&/^\d+$/.test(x.value));
@@ -235,7 +239,7 @@ button:disabled{opacity:.6;cursor:wait}
     const apply=el('button',selected?'Перенести в заявку':'Применить к текущей заявке',{type:'button'});review.append(apply);
     apply.onclick=()=>{
       if(choices.some(([,read])=>!read())){status.textContent='Выберите значения в отмеченных полях.';return;}
-
+      
       if(!selected&&sets.size>1&&!confirm('Отнести строки без артикула к текущей заявке?'))return;
       if(selected&&currentArticle()!==selected&&currentArticle()){
         if(!confirm('Очистить поля текущей заявки и перенести товар '+selected+'?'))return;
@@ -294,17 +298,27 @@ button:disabled{opacity:.6;cursor:wait}
     speech.onend=()=>{recording=null;mic.textContent='Надиктовать';if(changed)parseNote();else if(!failed)status.textContent='Речь не распознана.';};
     try{speech.start();recording=speech;mic.textContent='Закончить запись';status.textContent='Идёт диктовка…';}catch{speech.onerror({});}
   };
+  const packageKeys=['depth','width','height','weight'];
+  function invalidPackage(k){
+    const t=byId(k);return t&&t.offsetWidth>0&&!/^[1-9]\d*$/.test(t.value.trim());
+  }
   function refresh(mark=false){
     const kind=mode(),isNew=kind==='new';facts.hidden=!isNew;
     const wanted=isNew?['brand','season','color']:kind==='color'?['color']:[];
-    for(const k of ['article','price','link','merge'])wanted.push(k);
+    for(const k of ['article','price','link','merge'])if(target(k)?.offsetWidth)wanted.push(k);
     if(isNew&&byId('what')?.offsetWidth)wanted.push('what');
     for(const k of ['article','link','price',...wanted]){const x=target(k);if(x)x.dataset.intakeMissing=String(mark&&!x.value.trim());}
     const empty=wanted.filter(k=>!target(k)?.value.trim());
+    for(const k of packageKeys){if(invalidPackage(k))empty.push(k);const t=byId(k);if(t)t.dataset.intakeMissing=String(mark&&invalidPackage(k));}
     summary.textContent=empty.length?'Осталось указать: '+empty.map(k=>labels[k]).join(', '):'';
   }
   function prepare(e){
+    for(const k of packageKeys){const t=byId(k);if(t&&t.value)t.value=clean(k,t.value);}
     refresh(true);
+    if(packageKeys.some(invalidPackage)){
+      e.preventDefault();e.stopImmediatePropagation();
+      status.textContent='Проверьте упаковку. Введите целые миллиметры и граммы или подпишите единицы, например 10 см и 0,5 кг.';panel.scrollIntoView({block:'center'});return;
+    }
     if(recording||needsReview||mode()==='new'&&['brand','season','color'].some(k=>!values[k].value.trim())){
       e.preventDefault();e.stopImmediatePropagation();
       status.textContent=recording?'Закончите диктовку.':needsReview?'Проверьте найденные значения и нажмите «Перенести в заявку».':'Заполните отмеченные поля.';panel.scrollIntoView({block:'center'});return;
@@ -312,7 +326,7 @@ button:disabled{opacity:.6;cursor:wait}
     let baseNotes=byId('notes').value;
     if(written&&baseNotes.endsWith(written))baseNotes=baseNotes.slice(0,-written.length);
     const lines=[];
-    if(mode()==='new')for(const k of ['brand','color','season'])lines.push(labels[k]+': '+values[k].value);
+    if(mode()==='new')for(const [k,t] of Object.entries(values))if(t.value.trim())lines.push(labels[k]+': '+t.value.trim());
     for(const [k,v] of extra)lines.push(labels[k]+': '+v);
     if(note.value.trim()||rawApplied)lines.push('Данные от менеджера: '+(note.value.trim()||rawApplied));
     written=lines.length?'\n'+lines.join('\n'):'';byId('notes').value=baseNotes+written;
